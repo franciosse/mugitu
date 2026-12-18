@@ -8,6 +8,9 @@ import { RunPlanView } from "@/components/run-plan-view";
 import { SessionStatusBadge } from "@/components/session-status";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { ActivityReport } from "@/components/activity-report";
+import { FitUpload } from "@/components/fit-upload";
+import { getSessionActivities } from "@/lib/data/activities";
 import { alternativesFor, getSessionDetail } from "@/lib/data/sessions";
 import { getLevels, getSettings } from "@/lib/data/settings";
 import { shortDateLabel, weekdayLabel } from "@/lib/domain/dates";
@@ -32,10 +35,11 @@ function blockParams(b: { kind: string; rounds: number; workSec: number; restSec
 async function SessionContent({ params }: PageProps<"/session/[id]">) {
   const { id } = await params;
   const user = await getCurrentUser();
-  const [detail, settings, { levels }] = await Promise.all([
+  const [detail, settings, { levels }, recorded] = await Promise.all([
     getSessionDetail(user.id, id),
     getSettings(user.id),
     getLevels(user.id),
+    getSessionActivities(user.id, id),
   ]);
   if (!detail) notFound();
 
@@ -86,6 +90,20 @@ async function SessionContent({ params }: PageProps<"/session/[id]">) {
             {detail.log.notes ? <li className="italic">« {detail.log.notes} »</li> : null}
           </ul>
         </section>
+      ) : null}
+
+      {isRun ? (
+        <div className="mb-6 space-y-3">
+          {recorded.map((a) => (
+            <ActivityReport
+              key={a.id}
+              activity={a}
+              timeZone={settings.timezone}
+              expectsIntervals={Boolean(detail.runPlan?.steps.some((st) => st.kind === "intervals" || st.kind === "threshold"))}
+            />
+          ))}
+          {recorded.length === 0 ? <FitUpload sessionId={detail.id} label="Importer la course (.FIT)" /> : null}
+        </div>
       ) : null}
 
       {detail.runPlan ? (

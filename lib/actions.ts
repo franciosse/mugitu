@@ -16,7 +16,17 @@ import {
   userSettings,
 } from "@/lib/db/schema";
 import { getFeedbackHistory } from "@/lib/data/sessions";
+import {
+  connectGarmin,
+  decideSuggestion,
+  disconnectGarmin,
+  importActivities,
+  syncGarmin,
+} from "@/lib/data/activities";
 import { invalidateWeeksFrom } from "@/lib/data/races";
+import { MissingEncryptionKeyError } from "@/lib/crypto";
+import { FitParseError, parseFit } from "@/lib/providers/activity/fit";
+import { GarminApiError } from "@/lib/providers/activity/garmin";
 import { getLevels, getSettings } from "@/lib/data/settings";
 import { deleteWeekIfUntouched } from "@/lib/data/weeks";
 import { getIsoWeek, parseWeekKey, todayInTimezone } from "@/lib/domain/dates";
@@ -24,6 +34,8 @@ import { computeLevelChanges, MUSCLE_UP_MILESTONES, type LevelChange } from "@/l
 import { CATEGORY_LABELS } from "@/lib/domain/types";
 import { requireUserId } from "@/lib/session";
 import {
+  garminKeySchema,
+  MAX_FIT_BYTES,
   milestoneSchema,
   raceGoalFromForm,
   sessionLogSchema,
@@ -223,6 +235,75 @@ export async function deleteRaceGoal(id: string): Promise<ActionResult> {
   if (!uuid.safeParse(id).success) return { ok: false, error: "Objectif introuvable" };
   await db.delete(raceGoals).where(and(eq(raceGoals.id, id), eq(raceGoals.userId, userId)));
   await replanFromToday(userId);
+  refreshAll();
+  return { ok: true, data: undefined };
+}
+
+// ───────────────────────── Activities (.FIT, Garmin) ─────────────────────────
+
+function importMessage(imported: number, matched: number): string {
+  if (imported === 0) return "Aucune nouvelle activité";
+  const a = `${imported} activité${imported > 1 ? "s" : ""} importée${imported > 1 ? "s" : ""}`;
+  return matched > 0 ? `${a}, ${matched} rattachée${matched > 1 ? "s" : ""} à une séance` : `${a} (aucune séance de course ce jour-là)`;
+}
+
+/** Manual .FIT upload (optionally attached to a given session). */
+export async function uploadActivity(_prev: ActionResult<string> | null, form: FormData): Promise<ActionResult<string>> {
+  const userId = await requireUserId();
+  const file = form.get("file");
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choisis un fichier .FIT" };
+  if (file.size > MAX_FIT_BYTES) return { ok: false, error: "Fichier trop gros (4 Mo max)" };
+  const rawSession = form.get("sessionId");
+  const sessionId = typeof rawSession === "string" && uuid.safeParse(rawSession).success ? rawSession : undefined;
+  try {
+    const activity = parseFit(new Uint8Array(await file.arrayBuffer()));
+    const { imported, matched } = await importActivities(
+      userId,
+      [{ provider: "fit", externalId: `fit:${activity.startAt}`, activity }],
+      { forceSessionId: sessionId },
+    );
+    refreshAll();
+    if (imported === 0) return { ok: true, data: "Cette activité est déjà importée" };
+    return { ok: true, data: importMessage(imported, matched) };
+  } catch (err) {
+    return { ok: false, error: err instanceof FitParseError ? err.message : "Import impossible" };
+  }
+}
+
+export async function saveGarminKey(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const userId = await requireUserId();
+  const parsed = garminKeySchema.safeParse({ apiKey: form.get("apiKey") });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  try {
+    await connectGarmin(userId, parsed.data.apiKey);
+  } catch (err) {
+    if (err instanceof MissingEncryptionKeyError || err instanceof GarminApiError) return { ok: false, error: err.message };
+    return { ok: false, error: "Impossible de joindre Garmin" };
+  }
+  refreshAll();
+  return { ok: true, data: undefined };
+}
+
+export async function disconnectGarminAction(): Promise<ActionResult> {
+  const userId = await requireUserId();
+  await disconnectGarmin(userId);
+  refreshAll();
+  return { ok: true, data: undefined };
+}
+
+export async function syncGarminNow(): Promise<ActionResult<string>> {
+  const userId = await requireUserId();
+  const res = await syncGarmin(userId);
+  refreshAll();
+  return res.ok ? { ok: true, data: importMessage(res.imported, res.matched) } : { ok: false, error: res.error ?? "Échec" };
+}
+
+/** Accept / refuse a VMA suggestion. The VMA only changes on an explicit acceptance. */
+export async function decideVmaSuggestion(input: { id: string; accept: boolean }): Promise<ActionResult> {
+  const userId = await requireUserId();
+  if (!uuid.safeParse(input.id).success) return { ok: false, error: "Suggestion introuvable" };
+  const ok = await decideSuggestion(userId, input.id, input.accept === true);
+  if (!ok) return { ok: false, error: "Suggestion introuvable" };
   refreshAll();
   return { ok: true, data: undefined };
 }

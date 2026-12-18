@@ -40,6 +40,9 @@ export const settingsSchema = z.object({
   soundOn: checkbox,
   voiceOn: checkbox,
   vibrationOn: checkbox,
+  hrMax: z
+    .union([z.literal(""), z.null(), z.coerce.number().int().min(120, "FC max trop basse").max(230, "FC max trop haute")])
+    .transform((v) => (v === "" || v === null ? null : v)),
   timezone: z.string().min(1).max(64).refine((tz) => {
     try {
       new Intl.DateTimeFormat("fr-FR", { timeZone: tz });
@@ -62,6 +65,7 @@ export function settingsFromForm(form: FormData) {
     soundOn: form.get("soundOn"),
     voiceOn: form.get("voiceOn"),
     vibrationOn: form.get("vibrationOn"),
+    hrMax: form.get("hrMax"),
     timezone: form.get("timezone"),
   });
 }
@@ -101,3 +105,9 @@ export function raceGoalFromForm(form: FormData) {
     targetTime: form.get("targetTime") ?? "",
   });
 }
+
+export const garminKeySchema = z.object({
+  apiKey: z.string().trim().min(8, "Clé API trop courte").max(2000),
+});
+
+export const MAX_FIT_BYTES = 4 * 1024 * 1024;

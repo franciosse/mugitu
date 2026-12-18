@@ -22,6 +22,7 @@ export interface SettingsValues {
   soundOn: boolean;
   voiceOn: boolean;
   vibrationOn: boolean;
+  hrMax: number | null;
   timezone: string;
 }
 
@@ -63,6 +64,11 @@ export function SettingsForm({ initial }: { initial: SettingsValues }) {
             <Input id="longRunBaseMin" name="longRunBaseMin" type="number" min="20" max="240" defaultValue={initial.longRunBaseMin} className="h-12 text-lg" required />
             <p className="text-xs text-muted-foreground">Durée de base du cycle</p>
           </div>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="hrMax">FC max (optionnel)</Label>
+          <Input id="hrMax" name="hrMax" type="number" min="120" max="230" defaultValue={initial.hrMax ?? ""} className="h-12 text-lg" />
+          <p className="text-xs text-muted-foreground">Sert à vérifier que la FC reste maîtrisée avant de suggérer une hausse de VMA.</p>
         </div>
         <SwitchRow name="vmaSplit" label="VMA en 2 × 10 min" hint="Récup de 2–3 min entre les deux blocs" defaultChecked={initial.vmaSplit} />
         <SwitchRow name="vmaPyramid" label="Format pyramide" hint="5 min de 15/15, 30/30, 45/45 et 1/1 dans la même séance" defaultChecked={initial.vmaPyramid} />

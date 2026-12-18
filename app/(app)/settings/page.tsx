@@ -1,11 +1,14 @@
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/page-skeleton";
-import { ChevronRight, History, Target, Watch } from "lucide-react";
+import { ChevronRight, History, Target } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
+import { VmaSuggestionCard } from "@/components/vma-suggestion-card";
+import { getGarminConnection, getPendingSuggestion } from "@/lib/data/activities";
 import { getSettings } from "@/lib/data/settings";
 import { isDevBypassEnabled } from "@/lib/allowlist";
 import { getCurrentUser } from "@/lib/session";
+import { GarminCard } from "./garmin-card";
 import { SettingsForm } from "./settings-form";
 import { SignOutButton } from "./sign-out-button";
 
@@ -13,11 +16,24 @@ export const metadata = { title: "Réglages" };
 
 async function SettingsContent() {
   const user = await getCurrentUser();
-  const s = await getSettings(user.id);
+  const [s, garmin, suggestion] = await Promise.all([
+    getSettings(user.id),
+    getGarminConnection(user.id),
+    getPendingSuggestion(user.id),
+  ]);
 
   return (
     <>
       <PageHeader title="Réglages" subtitle={user.email} />
+
+      {suggestion ? (
+        <VmaSuggestionCard
+          id={suggestion.id}
+          currentVma={suggestion.currentVma}
+          suggestedVma={suggestion.suggestedVma}
+          reason={suggestion.reason}
+        />
+      ) : null}
 
       <nav className="mb-8 grid gap-2">
         {[
@@ -44,18 +60,22 @@ async function SettingsContent() {
           soundOn: s.soundOn,
           voiceOn: s.voiceOn,
           vibrationOn: s.vibrationOn,
+          hrMax: s.hrMax,
           timezone: s.timezone,
         }}
       />
 
-      <section className="mt-10 rounded-2xl border border-dashed border-border p-4">
-        <h2 className="flex items-center gap-2 font-semibold">
-          <Watch className="size-5" aria-hidden /> Garmin
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Import des activités et suggestion d&apos;ajustement de VMA : prévu en phase 2. En attendant, saisis le réalisé à la main depuis chaque séance de course.
-        </p>
-      </section>
+      <div className="mt-10">
+        <GarminCard
+          timeZone={s.timezone}
+          state={{
+            connected: Boolean(garmin),
+            lastSyncAt: garmin?.lastSyncAt?.toISOString() ?? null,
+            status: garmin?.status ?? null,
+            lastError: garmin?.lastError ?? null,
+          }}
+        />
+      </div>
 
       {!isDevBypassEnabled() ? (
         <div className="mt-8">

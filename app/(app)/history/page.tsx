@@ -3,6 +3,7 @@ import { PageSkeleton } from "@/components/page-skeleton";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
+import { getRecentActivities } from "@/lib/data/activities";
 import { getHistory } from "@/lib/data/sessions";
 import { getSettings } from "@/lib/data/settings";
 import { formatPace, actualPaceSecPerKm } from "@/lib/domain/pace";
@@ -15,7 +16,8 @@ export const metadata = { title: "Historique" };
 
 async function HistoryContent() {
   const user = await getCurrentUser();
-  const [logs, settings] = await Promise.all([getHistory(user.id), getSettings(user.id)]);
+  const [logs, settings, recorded] = await Promise.all([getHistory(user.id), getSettings(user.id), getRecentActivities(user.id, 15)]);
+  const dateTime = new Intl.DateTimeFormat("fr-FR", { timeZone: settings.timezone, dateStyle: "medium", timeStyle: "short" });
   const dayFormat = new Intl.DateTimeFormat("fr-FR", { timeZone: settings.timezone, hour: "2-digit", minute: "2-digit" });
 
   return (
@@ -62,6 +64,42 @@ async function HistoryContent() {
           })}
         </ul>
       )}
+      {recorded.length > 0 ? (
+        <section className="mt-10">
+          <h2 className="mb-3 text-lg font-semibold">Activités importées</h2>
+          <ul className="space-y-2">
+            {recorded.map((a) => {
+              const pace = a.distanceM && a.durationSec ? actualPaceSecPerKm(a.distanceM, a.durationSec) : null;
+              const body = (
+                <>
+                  <span className="block text-xs uppercase tracking-wide text-muted-foreground">
+                    {dateTime.format(a.startAt)} · {a.provider === "garmin" ? "Garmin" : ".FIT"}
+                  </span>
+                  <span className="block font-medium">
+                    {a.type.startsWith("running") ? "Course" : a.type} · {((a.distanceM ?? 0) / 1000).toFixed(2).replace(".", ",")} km
+                    {pace ? ` · ${formatPace(pace)}/km` : ""}
+                    {a.avgHr ? ` · ${a.avgHr} bpm` : ""}
+                  </span>
+                  <span className="block text-sm text-muted-foreground">
+                    {a.matchedSessionId ? "Rattachée à la séance prévue" : "Non rattachée (pas de séance de course ce jour-là)"}
+                  </span>
+                </>
+              );
+              return (
+                <li key={a.id}>
+                  {a.matchedSessionId ? (
+                    <Link href={`/session/${a.matchedSessionId}`} className="block rounded-xl border border-border bg-card px-4 py-3 hover:bg-muted">
+                      {body}
+                    </Link>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-border px-4 py-3">{body}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
     </>
   );
 }

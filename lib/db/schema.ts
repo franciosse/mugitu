@@ -19,6 +19,7 @@ import type { DayTemplateParams, UnilateralMode } from "@/lib/domain/templates";
 import type { BlockKind, Category, Equipment, Goal, SessionType } from "@/lib/domain/types";
 import type { Rating } from "@/lib/domain/progression";
 import type { Phase } from "@/lib/domain/periodization";
+import type { ActivityLap, IntervalAnalysis } from "@/lib/domain/activities";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () =>
@@ -103,6 +104,8 @@ export const userSettings = pgTable("user_settings", {
   soundOn: boolean("sound_on").notNull().default(true),
   voiceOn: boolean("voice_on").notNull().default(false),
   vibrationOn: boolean("vibration_on").notNull().default(true),
+  /** Optional, used to judge whether HR stayed under control (VMA suggestion). */
+  hrMax: integer("hr_max"),
   timezone: text("timezone").notNull().default("Europe/Paris"),
   updatedAt: updatedAt(),
 });
@@ -321,8 +324,12 @@ export const activityConnections = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     provider: text("provider").notNull(),
+    /** AES-256-GCM encrypted personal API key (lib/crypto.ts). */
     encryptedToken: text("encrypted_token"),
     lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+    status: text("status").$type<"ok" | "error">().notNull().default("ok"),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
   },
   (t) => [uniqueIndex("activity_connections_user_provider_idx").on(t.userId, t.provider)],
 );
@@ -341,10 +348,18 @@ export const activities = pgTable(
     distanceM: integer("distance_m"),
     durationSec: integer("duration_sec"),
     avgHr: integer("avg_hr"),
-    laps: jsonb("laps"),
+    maxHr: integer("max_hr"),
+    laps: jsonb("laps").$type<ActivityLap[]>(),
     matchedSessionId: uuid("matched_session_id").references(() => sessions.id, { onDelete: "set null" }),
+    /** Interval comparison with the matched session, computed at import with the VMA of that time. */
+    analysis: jsonb("analysis").$type<IntervalAnalysis>(),
+    vmaAtImport: real("vma_at_import"),
+    importedAt: timestamp("imported_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("activities_provider_external_idx").on(t.userId, t.provider, t.externalId)],
+  (t) => [
+    uniqueIndex("activities_provider_external_idx").on(t.userId, t.provider, t.externalId),
+    index("activities_session_idx").on(t.matchedSessionId),
+  ],
 );
 
 export const vmaSuggestions = pgTable("vma_suggestions", {
@@ -357,6 +372,7 @@ export const vmaSuggestions = pgTable("vma_suggestions", {
   reason: text("reason").notNull(),
   status: text("status").$type<"pending" | "accepted" | "rejected">().notNull().default("pending"),
   createdAt: createdAt(),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
 });
 
 // ───────────────────────── Relations ─────────────────────────

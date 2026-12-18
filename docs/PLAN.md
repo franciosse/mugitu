@@ -65,14 +65,20 @@ Chaque étape est petite, livrable et testable. Donne-les **une par une** à Cla
 
 ## Phase 2 — Garmin (lecture)
 
-### ☐ Étape 11 — Interface ActivityProvider + import .FIT manuel
+### ☑ Étape 11 — Interface ActivityProvider + import .FIT manuel
 **Prompt :** « Crée l'interface `ActivityProvider` et un premier fournisseur « import de fichier .FIT » (upload). Rapproche l'activité importée de la séance prévue du même jour et affiche prévu vs réalisé. »
 
-### ☐ Étape 12 — API personnelle Garmin
+> ✅ Fait — interface `ActivityProvider`, décodage .FIT avec le SDK officiel `@garmin/fitsdk` (fichier brut ou ZIP), import depuis Réglages ou depuis la séance, rapprochement avec la séance de course du jour, « réalisé » rempli automatiquement, comparatif prévu/réalisé fraction par fraction.
+
+### ☑ Étape 12 — API personnelle Garmin
 **Prompt :** « Vérifie la documentation actuelle de l'API personnelle Garmin Connect (accès aux données de son propre compte). Implémente le fournisseur `garmin` : stockage chiffré du jeton, import des activités de course, bouton Synchroniser et cron Vercel quotidien. »
 
-### ☐ Étape 13 — Suggestion d'ajustement de VMA
+> ✅ Fait — chemins vérifiés dans le client officiel Garmin (`connect-personal-api-python`) : échange clé → JWT, liste des activités, téléchargement du fichier original (ZIP). Les champs JSON de la liste n'étant pas documentés, toutes les données viennent du .FIT. Clé chiffrée AES-256-GCM (`TOKEN_ENCRYPTION_KEY`), bouton Synchroniser, cron Vercel quotidien (`CRON_SECRET`). Testé contre un faux serveur Garmin, pas encore contre le vrai service.
+
+### ☑ Étape 13 — Suggestion d'ajustement de VMA
 **Prompt :** « À partir des fractions importées, implémente la règle de suggestion de VMA de la section 7.2 de la SPEC (fonction pure testée) et une carte « Suggestion » dans les réglages que l'utilisateur accepte ou refuse. »
+
+> ✅ Fait — `suggestVma` (pure, testée) : fractions > 3 % plus rapides que la cible sur au moins 2 des 3 dernières séances analysées, FC maîtrisée (dérive ≤ 5 %, et ≤ 95 % de la FC max si renseignée) → +0,5 km/h proposé dans une carte Accepter/Refuser (Aujourd'hui et Réglages). Jamais d'ajustement silencieux.
 
 ---
 

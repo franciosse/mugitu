@@ -2,5 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "pnpm install --frozen-lockfile",
-  "buildCommand": "pnpm db:migrate && pnpm db:seed && pnpm build"
+  "buildCommand": "pnpm db:migrate && pnpm db:seed && pnpm build",
+  "crons": [
+    {
+      "path": "/api/cron/garmin-sync",
+      "schedule": "0 5 * * *"
+    }
+  ]
 }

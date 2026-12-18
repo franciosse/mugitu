@@ -22,6 +22,15 @@ export default defineConfig({
     url: `http://localhost:${PORT}/login`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
-    env: { DATABASE_URL, DEV_AUTH_BYPASS: "true", DEV_AUTH_EMAIL: "e2e@localhost", ALLOWED_EMAILS: "e2e@localhost" },
+    env: {
+      DATABASE_URL,
+      DEV_AUTH_BYPASS: "true",
+      DEV_AUTH_EMAIL: "e2e@localhost",
+      ALLOWED_EMAILS: "e2e@localhost",
+      // Fake Garmin server started by e2e/global-setup.ts
+      GARMIN_PERSONAL_API_BASE_URL: "http://127.0.0.1:3199",
+      TOKEN_ENCRYPTION_KEY: "ZTJlLXRlc3Qta2V5LTMyLWJ5dGVzLWxvbmctX19fX18=",
+      CRON_SECRET: "e2e-cron-secret",
+    },
   },
 });

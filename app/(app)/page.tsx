@@ -9,6 +9,8 @@ import { SessionStatusBadge } from "@/components/session-status";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getSettings } from "@/lib/data/settings";
+import { VmaSuggestionCard } from "@/components/vma-suggestion-card";
+import { getPendingSuggestion } from "@/lib/data/activities";
 import { getRaceGoals } from "@/lib/data/races";
 import { getOrCreateWeek } from "@/lib/data/weeks";
 import { addDays, getIsoWeek, shortDateLabel, todayInTimezone, weekdayLabel } from "@/lib/domain/dates";
@@ -26,6 +28,7 @@ async function TodayContent() {
   const today = todayInTimezone(new Date(), settings.timezone);
   const week = await getOrCreateWeek(user.id, getIsoWeek(today));
   const session = week.sessions.find((s) => s.date === today);
+  const suggestion = await getPendingSuggestion(user.id);
   const race = week.raceGoalId ? ((await getRaceGoals(user.id)).find((r) => r.id === week.raceGoalId) ?? null) : null;
   const tomorrowDate = addDays(today, 1);
   const tomorrowWeek = week.sessions.some((s) => s.date === tomorrowDate)
@@ -48,6 +51,15 @@ async function TodayContent() {
       />
 
       <RaceBanner phase={week.phase} race={race} week={getIsoWeek(today)} />
+
+      {suggestion ? (
+        <VmaSuggestionCard
+          id={suggestion.id}
+          currentVma={suggestion.currentVma}
+          suggestedVma={suggestion.suggestedVma}
+          reason={suggestion.reason}
+        />
+      ) : null}
 
       {session && Icon ? (
         <Card className="mb-6">

@@ -1,5 +1,6 @@
 import "server-only";
 import { eq } from "drizzle-orm";
+import { io } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
@@ -40,6 +41,9 @@ async function getDevUser(): Promise<CurrentUser> {
 export const getCurrentUser = cache(async (): Promise<CurrentUser> => {
   // Reading headers first marks the render as request-time (required with Cache Components).
   const requestHeaders = await headers();
+  // Everything after this is database I/O (postgres.js uses Math.random() to pick pooled
+  // connections): keep it out of prerendering.
+  await io();
   if (isDevBypassEnabled()) return getDevUser();
 
   const result = await auth.api.getSession({ headers: requestHeaders });

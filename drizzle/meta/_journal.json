@@ -15,6 +15,13 @@
       "when": 1797614016246,
       "tag": "0001_race_goals",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797614977872,
+      "tag": "0002_activities",
+      "breakpoints": true
     }
   ]
 }

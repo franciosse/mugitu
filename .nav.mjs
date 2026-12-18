@@ -1,0 +1,10 @@
+import { chromium } from "@playwright/test";
+const b = await chromium.launch();
+const page = await b.newPage({ viewport: { width: 390, height: 844 } });
+await page.goto("http://localhost:3000/week?w=2026-W51");
+await page.getByRole("link", { name: /Course — VMA/ }).click();
+await page.waitForURL(/session/); await page.waitForLoadState("networkidle");
+await page.goto("http://localhost:3000/week?w=2026-W51");
+await page.getByRole("link", { name: /Renfo haut du corps A/ }).click();
+await page.waitForURL(/session/); await page.waitForLoadState("networkidle");
+await b.close();

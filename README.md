@@ -65,6 +65,8 @@ Pour les tests e2e, définis `E2E_DATABASE_URL` (une base dédiée, vidée des s
    | `BETTER_AUTH_URL` | `https://<ton-domaine>` |
    | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | identifiants OAuth |
    | `ALLOWED_EMAILS` | ton adresse Gmail (liste séparée par des virgules) |
+   | `TOKEN_ENCRYPTION_KEY` | `openssl rand -base64 32` (chiffre la clé API Garmin) |
+   | `CRON_SECRET` | chaîne aléatoire (protège la synchro Garmin quotidienne) |
 
 4. **Déployer** : `vercel.json` lance `pnpm db:migrate && pnpm db:seed && pnpm build`. Les migrations et la bibliothèque d'exercices sont donc appliquées à chaque déploiement (opérations idempotentes).
 
@@ -91,4 +93,6 @@ Points clés :
 - **Timeline** : une séance devient une liste d'étapes `{ kind: work | rest | transition, durationSec, … }` ; le Player ne fait que la lire. Le minuteur dérive l'étape courante de `performance.now()` (pas d'accumulation, pas de dérive, rattrapage correct si l'onglet a été mis en veille).
 - **Hors ligne** : le Player se met en cache dès son ouverture ; les retours de fin de séance faits sans réseau sont stockés dans `localStorage` et envoyés automatiquement au retour du réseau.
 - **Objectifs de course** (`/goals`) : sans objectif proche, le programme est en *fondation* (cycles de 4 semaines). Un objectif adapte les semaines qui le précèdent : spécifique → pic → affûtage → semaine de course → récupération (`lib/domain/periodization.ts`). Ajouter ou supprimer un objectif régénère les semaines à venir où rien n'est encore fait.
+- **Garmin** (Réglages) : clé API personnelle Garmin Connect (lecture seule), synchro à la demande et chaque matin (cron Vercel, 5 h UTC). Sans clé, import manuel d'un fichier .FIT. Chaque course est rattachée à la séance du jour, le réalisé est rempli et les fractions sont comparées à la cible (il faut un tour par fraction : entraînement lancé sur la montre ou bouton « Lap »).
+- **Suggestion de VMA** : si les fractions sont répétées > 3 % plus vite que la cible avec une FC maîtrisée, l'app propose +0,5 km/h ; rien ne change sans ton accord.
 - **VMA** : jamais modifiée automatiquement ; les allures sont recalculées à l'affichage depuis la VMA courante.

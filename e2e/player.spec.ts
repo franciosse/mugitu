@@ -78,7 +78,7 @@ test("plays a strength session: phases, pause, rest preview, finish and feedback
 
   await expect(page).toHaveURL(/\/session\/[0-9a-f-]+$/);
   await expect(page.getByText("RPE : 7/10")).toBeVisible();
-  await expect(page.getByText("Fait", { exact: true })).toBeVisible();
+  await expect(page.getByText("Fait", { exact: true }).filter({ visible: true })).toBeVisible();
 });
 
 test("shows pace targets in a running session", async ({ page }) => {
