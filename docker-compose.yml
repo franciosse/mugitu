@@ -1,0 +1,15 @@
+# Local PostgreSQL for development (port 5433 to avoid clashing with a system PostgreSQL).
+# DATABASE_URL="postgres://mugitu:mugitu@localhost:5433/mugitu"
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: mugitu
+      POSTGRES_PASSWORD: mugitu
+      POSTGRES_DB: mugitu
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:

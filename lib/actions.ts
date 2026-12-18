@@ -1,0 +1,195 @@
+"use server";
+
+import { and, eq, inArray } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
+import {
+  exercises,
+  goalMilestones,
+  itemFeedback,
+  sessionBlocks,
+  sessionItems,
+  sessionLogs,
+  sessions,
+  userGoalLevels,
+  userSettings,
+} from "@/lib/db/schema";
+import { getFeedbackHistory } from "@/lib/data/sessions";
+import { getLevels } from "@/lib/data/settings";
+import { deleteWeekIfUntouched } from "@/lib/data/weeks";
+import { parseWeekKey } from "@/lib/domain/dates";
+import { computeLevelChanges, MUSCLE_UP_MILESTONES, type LevelChange } from "@/lib/domain/progression";
+import { CATEGORY_LABELS } from "@/lib/domain/types";
+import { requireUserId } from "@/lib/session";
+import {
+  milestoneSchema,
+  sessionLogSchema,
+  settingsFromForm,
+  statusSchema,
+  swapSchema,
+  weekKeySchema,
+  type SessionLogInput,
+} from "@/lib/validation";
+
+export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
+
+function refreshAll() {
+  revalidatePath("/", "layout");
+}
+
+async function ownsSession(userId: string, sessionId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: sessions.id })
+    .from(sessions)
+    .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)));
+  return Boolean(row);
+}
+
+/** Swaps the exercise of a session item ("Changer"). */
+export async function swapExercise(input: { itemId: string; exerciseId: string }): Promise<ActionResult> {
+  const userId = await requireUserId();
+  const parsed = swapSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Requête invalide" };
+
+  const [item] = await db
+    .select({ id: sessionItems.id, sessionId: sessions.id, status: sessions.status })
+    .from(sessionItems)
+    .innerJoin(sessionBlocks, eq(sessionItems.blockId, sessionBlocks.id))
+    .innerJoin(sessions, eq(sessionBlocks.sessionId, sessions.id))
+    .where(and(eq(sessionItems.id, parsed.data.itemId), eq(sessions.userId, userId)));
+  if (!item) return { ok: false, error: "Exercice introuvable" };
+
+  const [ex] = await db.select().from(exercises).where(eq(exercises.id, parsed.data.exerciseId));
+  if (!ex) return { ok: false, error: "Exercice inconnu" };
+
+  await db
+    .update(sessionItems)
+    .set({ exerciseId: ex.id, side: ex.unilateral ? "alternate" : null })
+    .where(eq(sessionItems.id, item.id));
+  refreshAll();
+  return { ok: true, data: undefined };
+}
+
+/** Saves the end-of-session feedback (idempotent: used by the offline queue) and applies progression. */
+export async function saveSessionLog(input: SessionLogInput): Promise<ActionResult<{ levelChanges: LevelChange[] }>> {
+  const userId = await requireUserId();
+  const parsed = sessionLogSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Données invalides" };
+  const data = parsed.data;
+  if (!(await ownsSession(userId, data.sessionId))) return { ok: false, error: "Séance introuvable" };
+
+  // Only items of this session can be rated.
+  const itemIds = data.feedback.map((f) => f.itemId);
+  const validItems = itemIds.length
+    ? await db
+        .select({ id: sessionItems.id })
+        .from(sessionItems)
+        .innerJoin(sessionBlocks, eq(sessionItems.blockId, sessionBlocks.id))
+        .where(and(eq(sessionBlocks.sessionId, data.sessionId), inArray(sessionItems.id, itemIds)))
+    : [];
+  const valid = new Set(validItems.map((v) => v.id));
+  const completedAt = data.completedAt ? new Date(data.completedAt) : new Date();
+
+  await db.transaction(async (tx) => {
+    const values = {
+      sessionId: data.sessionId,
+      userId,
+      completedAt,
+      rpe: data.rpe,
+      notes: data.notes || null,
+      durationSec: data.durationSec ?? null,
+      distanceM: data.distanceM ?? null,
+      avgHr: data.avgHr ?? null,
+    };
+    const [log] = await tx
+      .insert(sessionLogs)
+      .values(values)
+      .onConflictDoUpdate({ target: sessionLogs.sessionId, set: values })
+      .returning({ id: sessionLogs.id });
+    await tx.delete(itemFeedback).where(eq(itemFeedback.sessionLogId, log.id));
+    const fb = data.feedback.filter((f) => valid.has(f.itemId));
+    if (fb.length > 0) {
+      await tx.insert(itemFeedback).values(fb.map((f) => ({ sessionLogId: log.id, sessionItemId: f.itemId, rating: f.rating })));
+    }
+    await tx.update(sessions).set({ status: "done" }).where(eq(sessions.id, data.sessionId));
+  });
+
+  // Progression (SPEC §4.3)
+  const [{ levels, since }, history] = await Promise.all([getLevels(userId), getFeedbackHistory(userId)]);
+  const levelChanges = computeLevelChanges(levels, history, since);
+  for (const c of levelChanges) {
+    await db
+      .update(userGoalLevels)
+      .set({ level: c.to, updatedAt: new Date() })
+      .where(and(eq(userGoalLevels.userId, userId), eq(userGoalLevels.category, c.category)));
+  }
+  refreshAll();
+  return { ok: true, data: { levelChanges } };
+}
+
+export async function setSessionStatus(input: { sessionId: string; status: "planned" | "skipped" }): Promise<ActionResult> {
+  const userId = await requireUserId();
+  const parsed = statusSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Requête invalide" };
+  await db
+    .update(sessions)
+    .set({ status: parsed.data.status })
+    .where(and(eq(sessions.id, parsed.data.sessionId), eq(sessions.userId, userId)));
+  refreshAll();
+  return { ok: true, data: undefined };
+}
+
+export async function updateSettings(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const userId = await requireUserId();
+  const parsed = settingsFromForm(form);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues.map((i) => i.message).join(" · ") };
+  }
+  const equipment = Array.from(new Set([...parsed.data.equipment, "none" as const]));
+  await db
+    .insert(userSettings)
+    .values({ userId, ...parsed.data, equipment })
+    .onConflictDoUpdate({ target: userSettings.userId, set: { ...parsed.data, equipment } });
+  refreshAll();
+  return { ok: true, data: undefined };
+}
+
+export async function setLevel(input: { category: string; level: number }): Promise<ActionResult> {
+  const userId = await requireUserId();
+  if (!(input.category in CATEGORY_LABELS) || !Number.isInteger(input.level) || input.level < 1 || input.level > 5) {
+    return { ok: false, error: "Niveau invalide" };
+  }
+  await db
+    .update(userGoalLevels)
+    .set({ level: input.level, updatedAt: new Date() })
+    .where(and(eq(userGoalLevels.userId, userId), eq(userGoalLevels.category, input.category as never)));
+  refreshAll();
+  return { ok: true, data: undefined };
+}
+
+export async function toggleMilestone(input: { key: string; achieved: boolean }): Promise<ActionResult> {
+  const userId = await requireUserId();
+  const parsed = milestoneSchema.safeParse(input);
+  if (!parsed.success || !MUSCLE_UP_MILESTONES.some((m) => m.key === parsed.data.key)) {
+    return { ok: false, error: "Palier inconnu" };
+  }
+  if (parsed.data.achieved) {
+    await db.insert(goalMilestones).values({ userId, key: parsed.data.key }).onConflictDoNothing();
+  } else {
+    await db.delete(goalMilestones).where(and(eq(goalMilestones.userId, userId), eq(goalMilestones.key, parsed.data.key)));
+  }
+  refreshAll();
+  return { ok: true, data: undefined };
+}
+
+/** Regenerates a week (only if no session is done yet), e.g. after changing settings. */
+export async function regenerateWeek(key: string): Promise<ActionResult> {
+  const userId = await requireUserId();
+  const parsed = weekKeySchema.safeParse(key);
+  const week = parsed.success ? parseWeekKey(parsed.data) : null;
+  if (!week) return { ok: false, error: "Semaine invalide" };
+  const ok = await deleteWeekIfUntouched(userId, week);
+  if (!ok) return { ok: false, error: "Impossible : une séance de cette semaine est déjà faite" };
+  refreshAll();
+  return { ok: true, data: undefined };
+}
