@@ -37,6 +37,7 @@ export const SESSION_TYPES = [
   "RUN_HILLS",
   "REST_MOBILITY",
   "RUN_LONG",
+  "RACE",
 ] as const;
 export type SessionType = (typeof SESSION_TYPES)[number];
 
@@ -74,6 +75,7 @@ export const SESSION_TYPE_LABELS: Record<SessionType, string> = {
   RUN_HILLS: "Course — Côtes",
   REST_MOBILITY: "Repos / mobilité",
   RUN_LONG: "Sortie longue",
+  RACE: "Course objectif",
 };
 
 export const SESSION_TYPE_SHORT: Record<SessionType, string> = {
@@ -84,6 +86,7 @@ export const SESSION_TYPE_SHORT: Record<SessionType, string> = {
   RUN_HILLS: "Côtes",
   REST_MOBILITY: "Repos",
   RUN_LONG: "Sortie longue",
+  RACE: "Course objectif",
 };
 
 export const GOAL_LABELS: Record<Goal, string> = {
@@ -121,7 +124,7 @@ export const EQUIPMENT_LABELS: Record<Equipment, string> = {
   wall: "Mur",
 };
 
-export const RUN_SESSION_TYPES: SessionType[] = ["RUN_VMA", "RUN_RECOVERY_CORE", "RUN_HILLS", "RUN_LONG"];
+export const RUN_SESSION_TYPES: SessionType[] = ["RUN_VMA", "RUN_RECOVERY_CORE", "RUN_HILLS", "RUN_LONG", "RACE"];
 
 export function isRunSession(t: SessionType): boolean {
   return RUN_SESSION_TYPES.includes(t);

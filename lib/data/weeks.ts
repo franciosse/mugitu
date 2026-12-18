@@ -3,10 +3,12 @@ import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { dayTemplates, sessionBlocks, sessionItems, sessions, weeks, weekTemplates } from "@/lib/db/schema";
 import { ensureUserSetup } from "@/lib/db/seed/run";
-import { shiftWeek, type IsoWeek } from "@/lib/domain/dates";
+import { addDays, mondayOfIsoWeek, shiftWeek, type IsoWeek } from "@/lib/domain/dates";
 import { generateWeek, slotHistoryOf, type GeneratedWeek, type SlotHistory } from "@/lib/domain/generator";
+import { adaptTemplate, phaseForWeek, type PhaseInfo } from "@/lib/domain/periodization";
 import type { DayTemplate, DayTemplateParams } from "@/lib/domain/templates";
 import { getExerciseMaps, type Exercise } from "./exercises";
+import { getRaceGoals } from "./races";
 import { getLevels, getSettings, type UserSettings } from "./settings";
 
 export type SessionRow = typeof sessions.$inferSelect;
@@ -74,7 +76,12 @@ async function storedSlotHistory(userId: string, week: IsoWeek, byId: Map<string
   );
 }
 
-async function persistWeek(userId: string, generated: GeneratedWeek, bySlug: Map<string, Exercise>): Promise<void> {
+async function persistWeek(
+  userId: string,
+  generated: GeneratedWeek,
+  bySlug: Map<string, Exercise>,
+  info: PhaseInfo,
+): Promise<void> {
   await db.transaction(async (tx) => {
     const [week] = await tx
       .insert(weeks)
@@ -84,6 +91,8 @@ async function persistWeek(userId: string, generated: GeneratedWeek, bySlug: Map
         isoWeek: generated.isoWeek,
         cycleWeek: generated.cycleWeek,
         seed: generated.seed,
+        phase: info.phase,
+        raceGoalId: info.race?.id ?? null,
       })
       .onConflictDoNothing()
       .returning();
@@ -141,12 +150,21 @@ export async function getOrCreateWeek(userId: string, week: IsoWeek): Promise<We
   const existing = await findWeek(userId, week);
   if (existing) return existing;
 
-  const [{ list, byId, bySlug }, template, settings, { levels }] = await Promise.all([
+  // Races from the previous week on (recovery week after a race).
+  const racesFrom = addDays(mondayOfIsoWeek(week), -7);
+  const [{ list, byId, bySlug }, template, settings, { levels }, races] = await Promise.all([
     getExerciseMaps(),
     loadTemplate(userId),
     getSettings(userId),
     getLevels(userId),
+    getRaceGoals(userId, racesFrom),
   ]);
+  const info = phaseForWeek(week, races);
+  const adapted = adaptTemplate(
+    template.map((d) => ({ ...d, params: applySettings(d.params, settings) })),
+    info,
+    { baseLongMin: settings.longRunBaseMin, vmaKmh: settings.vmaKmh },
+  );
   const [previousWeek, twoWeeksAgo] = await Promise.all([
     storedSlotHistory(userId, shiftWeek(week, -1), byId),
     storedSlotHistory(userId, shiftWeek(week, -2), byId),
@@ -155,7 +173,7 @@ export async function getOrCreateWeek(userId: string, week: IsoWeek): Promise<We
   const generated = generateWeek({
     userId,
     week,
-    template: template.map((d) => ({ ...d, params: applySettings(d.params, settings) })),
+    template: adapted,
     exercises: list,
     levels,
     equipment: settings.equipment,
@@ -163,7 +181,7 @@ export async function getOrCreateWeek(userId: string, week: IsoWeek): Promise<We
     previousWeek,
     twoWeeksAgo,
   });
-  await persistWeek(userId, generated, bySlug);
+  await persistWeek(userId, generated, bySlug, info);
 
   const created = await findWeek(userId, week);
   if (!created) throw new Error("Week generation failed");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sessionLogSchema, settingsFromForm, swapSchema } from "./validation";
+import { raceGoalFromForm, sessionLogSchema, settingsFromForm, swapSchema } from "./validation";
 
 const id = "3f1c2b8e-2d1a-4c5b-9e8f-1a2b3c4d5e6f";
 
@@ -39,5 +39,25 @@ describe("validation", () => {
     f.set("timezone", "Europe/Paris");
     f.set("vmaKmh", "50");
     expect(settingsFromForm(f).success).toBe(false);
+  });
+
+  it("parses the race goal form", () => {
+    const f = new FormData();
+    f.set("name", "20 km de Paris");
+    f.set("date", "2027-04-04");
+    f.set("distanceKm", "20");
+    f.set("targetTime", "1:45:00");
+    expect(raceGoalFromForm(f)).toMatchObject({
+      success: true,
+      data: { name: "20 km de Paris", date: "2027-04-04", distanceKm: 20, targetTimeSec: 6300 },
+    });
+    f.set("distanceKm", "21,1");
+    f.set("targetTime", "");
+    expect(raceGoalFromForm(f)).toMatchObject({ success: true, data: { distanceKm: 21.1, targetTimeSec: null } });
+    f.set("targetTime", "vite");
+    expect(raceGoalFromForm(f).success).toBe(false);
+    f.set("targetTime", "");
+    f.set("date", "04/04/2027");
+    expect(raceGoalFromForm(f).success).toBe(false);
   });
 });

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildActivationPlan,
   buildHillsPlan,
+  buildRacePlan,
+  buildThresholdPlan,
   buildLongRunPlan,
   buildRecoveryPlan,
   buildVmaPlan,
@@ -57,5 +60,28 @@ describe("run plans", () => {
     const mins = [1, 2, 3, 4].map((w) => recoveryRunMin(w as 1 | 2 | 3 | 4));
     expect(mins).toEqual([30, 35, 40, 30]);
     expect(runPlanDurationSec(buildRecoveryPlan(2))).toBe(35 * 60);
+  });
+
+  it("adds a race-pace block at the end of a prepared long run", () => {
+    const plan = buildLongRunPlan(1, 60, { minutes: 90, racePaceMin: 25, racePct: 0.85, racePaceSecPerKm: 315 });
+    expect(plan.steps.map((s) => s.durationSec / 60)).toEqual([65, 25]);
+    expect(plan.steps[1]).toMatchObject({ fixedPaceSecPerKm: 315, pct: { pctMin: 0.85, pctMax: 0.85 } });
+    expect(runPlanDurationSec(plan)).toBe(90 * 60);
+    // Never more race pace than the run allows (15 min easy kept).
+    expect(buildLongRunPlan(1, 60, { minutes: 30, racePaceMin: 30, racePct: 0.85 }).steps[1].durationSec).toBe(15 * 60);
+  });
+
+  it("progresses threshold sessions and clamps the step", () => {
+    const first = buildThresholdPlan(1, 0).steps.find((s) => s.kind === "threshold")!;
+    expect(first).toMatchObject({ reps: 2, workSec: 480, recoverSec: 120 });
+    const last = buildThresholdPlan(1, 99).steps.find((s) => s.kind === "threshold")!;
+    expect(last).toMatchObject({ reps: 3, workSec: 600 });
+  });
+
+  it("builds race-week activation and race day plans", () => {
+    const act = buildActivationPlan(2, 0.85, 315);
+    expect(act.steps[1]).toMatchObject({ reps: 4, workSec: 60, fixedPaceSecPerKm: 315 });
+    const race = buildRacePlan(2, { name: "Semi", distanceKm: 21.1, racePct: 0.85, estimatedSec: 6000 });
+    expect(race.steps.at(-1)).toMatchObject({ kind: "race", durationSec: 6000, label: "Semi — 21,1 km" });
   });
 });

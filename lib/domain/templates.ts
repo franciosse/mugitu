@@ -1,4 +1,5 @@
 // Weekly template definitions. Stored in DB (day_templates.params) and seeded from DEFAULT_WEEK_TEMPLATE.
+import type { RaceSpec } from "./run";
 import type { BlockKind, Category, Goal, SessionType } from "./types";
 
 export interface SlotSpec {
@@ -25,9 +26,19 @@ export interface BlockSpec {
 
 export type RunSpec =
   | { kind: "vma"; totalMin?: number; split?: boolean; setRestSec?: number; pyramid?: boolean }
-  | { kind: "recovery"; baseMin?: number }
+  | { kind: "recovery"; baseMin?: number; minutes?: number }
   | { kind: "hills"; baseReps?: number; workSec?: number }
-  | { kind: "long"; baseMin?: number };
+  | {
+      kind: "long";
+      baseMin?: number;
+      minutes?: number;
+      racePaceMin?: number;
+      racePct?: number;
+      racePaceSecPerKm?: number | null;
+    }
+  | { kind: "threshold"; step: number }
+  | { kind: "activation"; racePct: number; racePaceSecPerKm?: number | null }
+  | ({ kind: "race" } & RaceSpec);
 
 export interface DayTemplateParams {
   /** Optional sessions (Saturday) are shown as a rest day unless the user starts them. */

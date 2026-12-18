@@ -56,6 +56,11 @@ Chaque étape est petite, livrable et testable. Donne-les **une par une** à Cla
 
 > ✅ Fait — manifest + icônes, service worker Serwist (mode CLI, compatible Turbopack), Player disponible hors ligne une fois ouvert, file d'attente des retours testée en production.
 
+### ☑ Étape 10 bis — Objectifs de course et périodisation
+**Prompt :** « Par défaut le programme est en fondation. Permets d'ajouter des objectifs de course dans l'app ; les semaines qui précèdent s'adaptent. »
+
+> ✅ Fait — table `race_goals`, `lib/domain/periodization.ts` (testé) : fondation → spécifique (seuil un mardi sur deux, sortie longue croissante avec bloc à allure course) → pic → affûtage (volume −30 à −55 %, renfo à 2 tours) → semaine de course (activation, repos la veille, séance « Course objectif ») → récupération. Fenêtres selon la distance (≤ 12 km : 7 sem., ≤ 25 km : 8 sem., au-delà : 12 sem.). Allure course issue du temps visé, sinon de la VMA. Ajout/suppression depuis `/goals` : les semaines à venir non entamées sont régénérées.
+
 ---
 
 ## Phase 2 — Garmin (lecture)

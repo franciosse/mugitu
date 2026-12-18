@@ -1,4 +1,4 @@
-import { Dumbbell, Footprints, Mountain, Route, Sparkles, Timer } from "lucide-react";
+import { Dumbbell, Footprints, Mountain, Route, Sparkles, Timer, Trophy } from "lucide-react";
 import type { SessionType } from "@/lib/domain/types";
 
 export const SESSION_ICONS: Record<SessionType, typeof Dumbbell> = {
@@ -9,5 +9,6 @@ export const SESSION_ICONS: Record<SessionType, typeof Dumbbell> = {
   RUN_HILLS: Mountain,
   REST_MOBILITY: Sparkles,
   RUN_LONG: Route,
+  RACE: Trophy,
 };
 

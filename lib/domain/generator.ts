@@ -2,9 +2,12 @@
 import { cycleWeekOf, weekDates, type IsoWeek } from "./dates";
 import { createRng, pickOne, weekSeed, type Rng } from "./rng";
 import {
+  buildActivationPlan,
   buildHillsPlan,
   buildLongRunPlan,
+  buildRacePlan,
   buildRecoveryPlan,
+  buildThresholdPlan,
   buildVmaPlan,
   type CycleWeek,
   type RunPlan,
@@ -168,11 +171,17 @@ export function buildRunPlan(spec: RunSpec, cycleWeek: CycleWeek): RunPlan {
     case "vma":
       return buildVmaPlan(cycleWeek, spec);
     case "recovery":
-      return buildRecoveryPlan(cycleWeek, spec.baseMin);
+      return buildRecoveryPlan(cycleWeek, spec.baseMin, spec.minutes);
     case "hills":
       return buildHillsPlan(cycleWeek, spec);
     case "long":
-      return buildLongRunPlan(cycleWeek, spec.baseMin);
+      return buildLongRunPlan(cycleWeek, spec.baseMin, spec);
+    case "threshold":
+      return buildThresholdPlan(cycleWeek, spec.step);
+    case "activation":
+      return buildActivationPlan(cycleWeek, spec.racePct, spec.racePaceSecPerKm);
+    case "race":
+      return buildRacePlan(cycleWeek, spec);
   }
 }
 

@@ -90,3 +90,24 @@ export function actualPaceSecPerKm(distanceMeters: number, durationSec: number):
   if (distanceMeters <= 0 || durationSec <= 0) return null;
   return durationSec / (distanceMeters / 1000);
 }
+
+/** Target from a fixed pace (e.g. derived from a race target time) instead of a % of VMA. */
+export function fixedPaceTarget(vmaKmh: number, secPerKm: number): PaceTarget {
+  const speed = 3600 / secPerKm;
+  const pct = speed / vmaKmh;
+  return {
+    pctMin: pct,
+    pctMax: pct,
+    paceSlowSecPerKm: secPerKm,
+    paceFastSecPerKm: secPerKm,
+    speedMinKmh: speed,
+    speedMaxKmh: speed,
+    paceLabel: `${formatPace(secPerKm)}/km`,
+    speedLabel: `${formatSpeed(speed)} km/h`,
+  };
+}
+
+/** Pace target of a run step: fixed pace when given, else the % VMA range. */
+export function resolveTarget(vmaKmh: number, pct: PaceRange, fixedSecPerKm?: number | null): PaceTarget {
+  return fixedSecPerKm ? fixedPaceTarget(vmaKmh, fixedSecPerKm) : paceTarget(vmaKmh, pct);
+}

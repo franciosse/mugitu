@@ -20,7 +20,7 @@ import { SwapButton } from "@/components/swap-button";
 import { FeedbackForm, type RatableItem } from "@/components/feedback-form";
 import { Button } from "@/components/ui/button";
 import type { ExerciseCard } from "@/lib/data/sessions";
-import { distanceM, formatDistance, paceTarget } from "@/lib/domain/pace";
+import { distanceM, formatDistance, resolveTarget } from "@/lib/domain/pace";
 import { totalDurationSec, type TimelineStep } from "@/lib/domain/timeline";
 import { BLOCK_LABELS } from "@/lib/domain/types";
 import { formatClock, formatDuration } from "@/lib/format";
@@ -194,10 +194,12 @@ export function Player(props: PlayerProps) {
   }
 
   // ───────────── Running / paused ─────────────
-  const target = step.run ? paceTarget(props.vmaKmh, step.run.pct) : null;
+  const target = step.run ? resolveTarget(props.vmaKmh, step.run.pct, step.run.fixedPaceSecPerKm) : null;
   const repDistance =
     step.run?.showDistance && step.kind === "work"
-      ? distanceM(props.vmaKmh, (step.run.pct.pctMin + step.run.pct.pctMax) / 2, step.durationSec)
+      ? step.run.fixedPaceSecPerKm
+        ? (step.durationSec / step.run.fixedPaceSecPerKm) * 1000
+        : distanceM(props.vmaKmh, (step.run.pct.pctMin + step.run.pct.pctMax) / 2, step.durationSec)
       : null;
   const side = sideText(step.side);
   const showProgress = step.blockKind !== "run" ? step.totalRounds > 1 || step.totalPositions > 1 : step.totalRounds > 1;

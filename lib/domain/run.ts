@@ -4,7 +4,7 @@ import type { PaceRange } from "./pace";
 
 export type CycleWeek = 1 | 2 | 3 | 4;
 
-export type RunStepKind = "easy" | "strides" | "intervals" | "hills" | "steady" | "cooldown";
+export type RunStepKind = "easy" | "strides" | "intervals" | "hills" | "steady" | "cooldown" | "threshold" | "race";
 
 export interface RunStep {
   kind: RunStepKind;
@@ -19,11 +19,13 @@ export interface RunStep {
   /** Recovery intensity; null = walk or free jog. */
   recoverPct?: PaceRange | null;
   recoverLabel?: string;
+  /** Fixed pace (s/km) overriding `pct`, e.g. race pace from a target time. */
+  fixedPaceSecPerKm?: number;
   note?: string;
 }
 
 export interface RunPlan {
-  kind: "vma" | "recovery" | "hills" | "long";
+  kind: "vma" | "recovery" | "hills" | "long" | "threshold" | "activation" | "race";
   title: string;
   cycleWeek: CycleWeek;
   steps: RunStep[];
@@ -171,8 +173,8 @@ export function recoveryRunMin(cycleWeek: CycleWeek, baseMin = 30): number {
   return cycleWeek === 4 ? baseMin : baseMin + 5 * (cycleWeek - 1);
 }
 
-export function buildRecoveryPlan(cycleWeek: CycleWeek, baseMin = 30): RunPlan {
-  const min = recoveryRunMin(cycleWeek, baseMin);
+export function buildRecoveryPlan(cycleWeek: CycleWeek, baseMin = 30, minutes?: number): RunPlan {
+  const min = minutes ?? recoveryRunMin(cycleWeek, baseMin);
   return {
     kind: "recovery",
     title: "Footing de récupération",
@@ -221,14 +223,131 @@ export function longRunMin(cycleWeek: CycleWeek, baseMin = 60): number {
   return baseMin + 5 * (cycleWeek - 1);
 }
 
-export function buildLongRunPlan(cycleWeek: CycleWeek, baseMin = 60): RunPlan {
-  const min = longRunMin(cycleWeek, baseMin);
+export interface LongRunOptions {
+  /** Explicit duration (race preparation), overrides the base cycle progression. */
+  minutes?: number;
+  /** Final block at race pace, in minutes. */
+  racePaceMin?: number;
+  racePct?: number;
+  racePaceSecPerKm?: number | null;
+}
+
+const LONG: PaceRange = { pctMin: 0.65, pctMax: 0.75 };
+
+export function buildLongRunPlan(cycleWeek: CycleWeek, baseMin = 60, opts: LongRunOptions = {}): RunPlan {
+  const min = opts.minutes ?? longRunMin(cycleWeek, baseMin);
+  const rp = Math.min(opts.racePaceMin ?? 0, Math.max(0, min - 15));
+  const steps: RunStep[] =
+    rp > 0 && opts.racePct
+      ? [
+          { kind: "steady", label: `Endurance ${min - rp} min`, durationSec: (min - rp) * 60, pct: LONG },
+          {
+            kind: "steady",
+            label: `${rp} min à allure course`,
+            durationSec: rp * 60,
+            pct: { pctMin: opts.racePct, pctMax: opts.racePct },
+            fixedPaceSecPerKm: opts.racePaceSecPerKm ?? undefined,
+            note: "Régulier, sans forcer : c'est ton allure objectif.",
+          },
+        ]
+      : [{ kind: "steady", label: `Sortie longue ${min} min`, durationSec: min * 60, pct: LONG }];
+  const notes =
+    opts.minutes !== undefined
+      ? [rp > 0 ? `Sortie longue ${min} min, dont ${rp} min à allure course.` : "Allure confortable, hydrate-toi."]
+      : cycleWeek === 4
+        ? ["Semaine d'allègement (−20 %)."]
+        : ["Allure confortable, hydrate-toi."];
+  return { kind: "long", title: "Sortie longue", cycleWeek, steps, notes };
+}
+
+/** Threshold progression over the specific phase: [reps, minutes]. */
+export const THRESHOLD_STEPS: [number, number][] = [
+  [2, 8],
+  [3, 8],
+  [2, 12],
+  [3, 10],
+];
+const THRESHOLD: PaceRange = { pctMin: 0.85, pctMax: 0.88 };
+
+export function buildThresholdPlan(cycleWeek: CycleWeek, step: number): RunPlan {
+  const [reps, min] = THRESHOLD_STEPS[Math.max(0, Math.min(THRESHOLD_STEPS.length - 1, step))];
   return {
-    kind: "long",
-    title: "Sortie longue",
+    kind: "threshold",
+    title: "Seuil",
     cycleWeek,
-    steps: [{ kind: "steady", label: `Sortie longue ${min} min`, durationSec: min * 60, pct: { pctMin: 0.65, pctMax: 0.75 } }],
-    notes: cycleWeek === 4 ? ["Semaine d'allègement (−20 %)."] : ["Allure confortable, hydrate-toi."],
+    steps: [
+      ...warmupSteps(15),
+      {
+        kind: "threshold",
+        label: `${reps} × ${min} min au seuil`,
+        durationSec: reps * min * 60 + (reps - 1) * 120,
+        pct: THRESHOLD,
+        reps,
+        workSec: min * 60,
+        recoverSec: 120,
+        recoverPct: TROT,
+        recoverLabel: "Trot 2 min",
+        note: "Soutenu mais contrôlé : tu pourrais dire quelques mots.",
+      },
+      cooldownStep(8),
+    ],
+    notes: ["Préparation spécifique : travail au seuil."],
+  };
+}
+
+/** Race week: short session to keep the legs sharp. */
+export function buildActivationPlan(cycleWeek: CycleWeek, racePct: number, racePaceSecPerKm?: number | null): RunPlan {
+  return {
+    kind: "activation",
+    title: "Activation",
+    cycleWeek,
+    steps: [
+      { kind: "easy", label: "Footing lent", durationSec: 20 * 60, pct: EASY },
+      {
+        kind: "intervals",
+        label: "4 × 1 min à allure course",
+        durationSec: 4 * 60 + 3 * 60,
+        pct: { pctMin: racePct, pctMax: racePct },
+        fixedPaceSecPerKm: racePaceSecPerKm ?? undefined,
+        reps: 4,
+        workSec: 60,
+        recoverSec: 60,
+        recoverPct: TROT,
+        recoverLabel: "Trot 1 min",
+      },
+      cooldownStep(5),
+    ],
+    notes: ["Semaine de course : on garde du rythme, sans se fatiguer."],
+  };
+}
+
+export interface RaceSpec {
+  name: string;
+  distanceKm: number;
+  racePct: number;
+  racePaceSecPerKm?: number | null;
+  /** Estimated race duration (seconds). */
+  estimatedSec: number;
+}
+
+export function buildRacePlan(cycleWeek: CycleWeek, race: RaceSpec): RunPlan {
+  const km = String(race.distanceKm).replace(".", ",");
+  return {
+    kind: "race",
+    title: race.name,
+    cycleWeek,
+    steps: [
+      { kind: "easy", label: "Échauffement — footing lent + 3 accélérations", durationSec: 12 * 60, pct: EASY },
+      {
+        kind: "race",
+        label: `${race.name} — ${km} km`,
+        durationSec: Math.round(race.estimatedSec),
+        pct: { pctMin: race.racePct, pctMax: race.racePct },
+        fixedPaceSecPerKm: race.racePaceSecPerKm ?? undefined,
+        note: "Pars prudemment, accélère sur la fin si tu te sens bien.",
+      },
+    ],
+    notes: ["Jour J ! Bonne course 🏁"],
   };
 }
 

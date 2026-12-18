@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import {
   exercises,
   goalMilestones,
+  raceGoals,
   itemFeedback,
   sessionBlocks,
   sessionItems,
@@ -15,18 +16,21 @@ import {
   userSettings,
 } from "@/lib/db/schema";
 import { getFeedbackHistory } from "@/lib/data/sessions";
-import { getLevels } from "@/lib/data/settings";
+import { invalidateWeeksFrom } from "@/lib/data/races";
+import { getLevels, getSettings } from "@/lib/data/settings";
 import { deleteWeekIfUntouched } from "@/lib/data/weeks";
-import { parseWeekKey } from "@/lib/domain/dates";
+import { getIsoWeek, parseWeekKey, todayInTimezone } from "@/lib/domain/dates";
 import { computeLevelChanges, MUSCLE_UP_MILESTONES, type LevelChange } from "@/lib/domain/progression";
 import { CATEGORY_LABELS } from "@/lib/domain/types";
 import { requireUserId } from "@/lib/session";
 import {
   milestoneSchema,
+  raceGoalFromForm,
   sessionLogSchema,
   settingsFromForm,
   statusSchema,
   swapSchema,
+  uuid,
   weekKeySchema,
   type SessionLogInput,
 } from "@/lib/validation";
@@ -190,6 +194,35 @@ export async function regenerateWeek(key: string): Promise<ActionResult> {
   if (!week) return { ok: false, error: "Semaine invalide" };
   const ok = await deleteWeekIfUntouched(userId, week);
   if (!ok) return { ok: false, error: "Impossible : une séance de cette semaine est déjà faite" };
+  refreshAll();
+  return { ok: true, data: undefined };
+}
+
+/** Regenerates the current and future weeks that have nothing done yet. */
+async function replanFromToday(userId: string) {
+  const settings = await getSettings(userId);
+  await invalidateWeeksFrom(userId, getIsoWeek(todayInTimezone(new Date(), settings.timezone)));
+}
+
+export async function addRaceGoal(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const userId = await requireUserId();
+  const parsed = raceGoalFromForm(form);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues.map((i) => i.message).join(" · ") };
+  const settings = await getSettings(userId);
+  if (parsed.data.date < todayInTimezone(new Date(), settings.timezone)) {
+    return { ok: false, error: "La date de la course est passée" };
+  }
+  await db.insert(raceGoals).values({ userId, ...parsed.data });
+  await replanFromToday(userId);
+  refreshAll();
+  return { ok: true, data: undefined };
+}
+
+export async function deleteRaceGoal(id: string): Promise<ActionResult> {
+  const userId = await requireUserId();
+  if (!uuid.safeParse(id).success) return { ok: false, error: "Objectif introuvable" };
+  await db.delete(raceGoals).where(and(eq(raceGoals.id, id), eq(raceGoals.userId, userId)));
+  await replanFromToday(userId);
   refreshAll();
   return { ok: true, data: undefined };
 }

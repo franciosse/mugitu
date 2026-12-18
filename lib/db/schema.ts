@@ -18,6 +18,7 @@ import type { RunPlan } from "@/lib/domain/run";
 import type { DayTemplateParams, UnilateralMode } from "@/lib/domain/templates";
 import type { BlockKind, Category, Equipment, Goal, SessionType } from "@/lib/domain/types";
 import type { Rating } from "@/lib/domain/progression";
+import type { Phase } from "@/lib/domain/periodization";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () =>
@@ -178,6 +179,24 @@ export const dayTemplates = pgTable(
   (t) => [uniqueIndex("day_templates_weekday_idx").on(t.weekTemplateId, t.weekday)],
 );
 
+// ───────────────────────── Race goals ─────────────────────────
+
+export const raceGoals = pgTable(
+  "race_goals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    date: date("date", { mode: "string" }).notNull(),
+    distanceKm: real("distance_km").notNull(),
+    targetTimeSec: integer("target_time_sec"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("race_goals_user_date_idx").on(t.userId, t.date)],
+);
+
 // ───────────────────────── Generated weeks & sessions ─────────────────────────
 
 export const weeks = pgTable(
@@ -191,6 +210,8 @@ export const weeks = pgTable(
     isoWeek: integer("iso_week").notNull(),
     cycleWeek: integer("cycle_week").notNull(),
     seed: bigint("seed", { mode: "number" }).notNull(),
+    phase: text("phase").$type<Phase>().notNull().default("base"),
+    raceGoalId: uuid("race_goal_id").references(() => raceGoals.id, { onDelete: "set null" }),
     generatedAt: timestamp("generated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("weeks_user_week_idx").on(t.userId, t.isoYear, t.isoWeek)],

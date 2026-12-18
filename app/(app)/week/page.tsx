@@ -3,9 +3,11 @@ import { PageSkeleton } from "@/components/page-skeleton";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
+import { RaceBanner } from "@/components/race-banner";
 import { SessionStatusBadge } from "@/components/session-status";
 import { buttonVariants } from "@/components/ui/button";
 import { getSettings } from "@/lib/data/settings";
+import { getRaceGoals } from "@/lib/data/races";
 import { getOrCreateWeek } from "@/lib/data/weeks";
 import {
   getIsoWeek,
@@ -35,6 +37,7 @@ async function WeekContent({ searchParams }: PageProps<"/week">) {
   const requested = typeof w === "string" ? parseWeekKey(w) : null;
   const isoWeek = requested ?? getIsoWeek(today);
   const week = await getOrCreateWeek(user.id, isoWeek);
+  const race = week.raceGoalId ? ((await getRaceGoals(user.id)).find((r) => r.id === week.raceGoalId) ?? null) : null;
 
   const prev = weekKey(shiftWeek(isoWeek, -1));
   const next = weekKey(shiftWeek(isoWeek, 1));
@@ -48,8 +51,10 @@ async function WeekContent({ searchParams }: PageProps<"/week">) {
     <>
       <PageHeader
         title={`Semaine ${week.isoWeek}`}
-        subtitle={`${shortDateLabel(monday)} → ${shortDateLabel(sunday)} · cycle ${cycle}/4 · VMA ${INTERVAL_FORMATS[cycle].label}`}
+        subtitle={`${shortDateLabel(monday)} → ${shortDateLabel(sunday)} · cycle ${cycle}/4${week.phase === "base" ? ` · VMA ${INTERVAL_FORMATS[cycle].label}` : ""}`}
       />
+
+      <RaceBanner phase={week.phase} race={race} week={isoWeek} />
 
       <nav className="mb-4 flex items-center justify-between gap-2" aria-label="Changer de semaine">
         <Link href={`/week?w=${prev}`} className={buttonVariants({ variant: "outline", size: "touch" })} aria-label="Semaine précédente">

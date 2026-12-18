@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatClock, formatDuration, formatMinutes } from "./format";
+import { formatClock, formatDuration, formatMinutes, formatRaceTime, parseDurationInput } from "./format";
 
 describe("format", () => {
   it("formats minutes", () => {
@@ -18,5 +18,22 @@ describe("format", () => {
     expect(formatDuration(1950)).toBe("32 min 30 s");
     expect(formatDuration(1920)).toBe("32 min");
     expect(formatDuration(3720)).toBe("1 h 02");
+  });
+});
+
+
+describe("race time input", () => {
+  it("parses several formats", () => {
+    expect(parseDurationInput("1:45:00")).toBe(6300);
+    expect(parseDurationInput("45:30")).toBe(2730);
+    expect(parseDurationInput("1h45")).toBe(6300);
+    expect(parseDurationInput("2h")).toBe(7200);
+    expect(parseDurationInput("  ")).toBeNull();
+    expect(parseDurationInput("1:75:00")).toBeNaN();
+    expect(parseDurationInput("abc")).toBeNaN();
+  });
+  it("formats race times", () => {
+    expect(formatRaceTime(6300)).toBe("1:45:00");
+    expect(formatRaceTime(2730)).toBe("45:30");
   });
 });

@@ -1,6 +1,7 @@
 // zod schemas for every Server Action input.
 import { z } from "zod";
 import { EQUIPMENT } from "@/lib/domain/types";
+import { parseDurationInput } from "@/lib/format";
 
 export const uuid = z.uuid();
 
@@ -68,3 +69,35 @@ export function settingsFromForm(form: FormData) {
 export const milestoneSchema = z.object({ key: z.string().min(1).max(64), achieved: z.boolean() });
 
 export const weekKeySchema = z.string().regex(/^\d{4}-W\d{1,2}$/);
+
+export const raceGoalSchema = z
+  .object({
+    name: z.string().trim().min(1, "Donne un nom à la course").max(80),
+    date: z.iso.date("Date invalide"),
+    distanceKm: z.coerce.number().min(1, "Distance trop courte").max(250, "Distance trop longue"),
+    targetTime: z
+      .string()
+      .optional()
+      .transform((v, ctx) => {
+        const sec = parseDurationInput(v ?? "");
+        if (sec !== null && (!Number.isFinite(sec) || sec <= 0)) {
+          ctx.addIssue({ code: "custom", message: "Temps visé invalide (ex. 1:45:00)" });
+          return z.NEVER;
+        }
+        return sec;
+      }),
+  })
+  .transform(({ targetTime, distanceKm, ...rest }) => ({
+    ...rest,
+    distanceKm: Math.round(distanceKm * 1000) / 1000,
+    targetTimeSec: targetTime,
+  }));
+
+export function raceGoalFromForm(form: FormData) {
+  return raceGoalSchema.safeParse({
+    name: form.get("name"),
+    date: form.get("date"),
+    distanceKm: String(form.get("distanceKm") ?? "").replace(",", "."),
+    targetTime: form.get("targetTime") ?? "",
+  });
+}

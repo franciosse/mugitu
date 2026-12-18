@@ -1,11 +1,16 @@
-import { distanceM, formatDistance, formatPct, paceTarget } from "@/lib/domain/pace";
+import { distanceM, formatDistance, formatPct, paceTarget, resolveTarget } from "@/lib/domain/pace";
 import type { RunPlan, RunStep } from "@/lib/domain/run";
 import { formatMinutes } from "@/lib/format";
 
 function StepLine({ step, vma }: { step: RunStep; vma: number }) {
-  const target = paceTarget(vma, step.pct);
+  const target = resolveTarget(vma, step.pct, step.fixedPaceSecPerKm);
   const isReps = Boolean(step.reps && step.workSec);
-  const dist = isReps && step.kind === "intervals" ? distanceM(vma, (step.pct.pctMin + step.pct.pctMax) / 2, step.workSec!) : null;
+  const dist =
+    isReps && step.kind === "intervals"
+      ? step.fixedPaceSecPerKm
+        ? (step.workSec! / step.fixedPaceSecPerKm) * 1000
+        : distanceM(vma, (step.pct.pctMin + step.pct.pctMax) / 2, step.workSec!)
+      : null;
   return (
     <li className="rounded-xl border border-border bg-card p-4">
       <div className="flex items-baseline justify-between gap-3">
@@ -18,7 +23,9 @@ function StepLine({ step, vma }: { step: RunStep; vma: number }) {
         <dt className="text-muted-foreground">Vitesse</dt>
         <dd className="font-mono">{target.speedLabel}</dd>
         <dt className="text-muted-foreground">% VMA</dt>
-        <dd className="font-mono">{formatPct(step.pct)}</dd>
+        <dd className="font-mono">
+          {step.fixedPaceSecPerKm ? `${Math.round(target.pctMax * 100)} % (temps visé)` : formatPct(step.pct)}
+        </dd>
         {dist !== null ? (
           <>
             <dt className="text-muted-foreground">Distance / rép.</dt>

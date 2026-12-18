@@ -4,28 +4,37 @@ import { eq } from "drizzle-orm";
 import { PageHeader } from "@/components/page-header";
 import { db } from "@/lib/db";
 import { goalMilestones } from "@/lib/db/schema";
-import { getLevels } from "@/lib/data/settings";
+import { getRaceGoals } from "@/lib/data/races";
+import { getLevels, getSettings } from "@/lib/data/settings";
+import { addDays, getIsoWeek, mondayOfIsoWeek, todayInTimezone } from "@/lib/domain/dates";
 import { DEFAULT_LEVEL } from "@/lib/domain/generator";
 import { MUSCLE_UP_MILESTONES } from "@/lib/domain/progression";
 import { CATEGORY_LABELS, PROGRESSION_CATEGORIES } from "@/lib/domain/types";
 import { getCurrentUser } from "@/lib/session";
 import { LevelStepper } from "./level-stepper";
 import { MilestoneToggle } from "./milestone-toggle";
+import { RaceGoals } from "./race-goals";
 
 export const metadata = { title: "Objectifs" };
 
 async function GoalsContent() {
   const user = await getCurrentUser();
-  const [{ levels }, achieved] = await Promise.all([
+  const settings = await getSettings(user.id);
+  const today = todayInTimezone(new Date(), settings.timezone);
+  const [{ levels }, achieved, races] = await Promise.all([
     getLevels(user.id),
     db.select().from(goalMilestones).where(eq(goalMilestones.userId, user.id)),
+    // From last week: a race just run puts the current week in recovery.
+    getRaceGoals(user.id, addDays(mondayOfIsoWeek(getIsoWeek(today)), -7)),
   ]);
   const done = new Map(achieved.map((a) => [a.key, a.achievedAt]));
   const count = MUSCLE_UP_MILESTONES.filter((m) => done.has(m.key)).length;
 
   return (
     <>
-      <PageHeader title="Objectifs" subtitle="Paliers muscle-up et niveaux de progression" />
+      <PageHeader title="Objectifs" subtitle="Courses, paliers muscle-up et niveaux de progression" />
+
+      <RaceGoals races={races} currentWeek={getIsoWeek(today)} today={today} />
 
       <section className="mb-10">
         <div className="mb-3 flex items-baseline justify-between">

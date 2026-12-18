@@ -34,6 +34,8 @@ export type StepKind = "work" | "rest" | "transition";
 
 export interface RunTarget {
   pct: PaceRange;
+  /** Fixed pace (s/km) overriding `pct` (race pace from a target time). */
+  fixedPaceSecPerKm?: number;
   /** Present when the step is a short repetition (distance makes sense). */
   showDistance: boolean;
 }
@@ -118,7 +120,8 @@ function runSteps(plan: RunPlan, blockIndex: number): TimelineStep[] {
       note: s.note,
     };
     if (s.reps && s.workSec) {
-      const repLabel = s.kind === "hills" ? "Côte" : s.kind === "strides" ? "Ligne droite" : "Effort";
+      const repLabel =
+        s.kind === "hills" ? "Côte" : s.kind === "strides" ? "Ligne droite" : s.kind === "threshold" ? "Seuil" : "Effort";
       for (let r = 1; r <= s.reps; r++) {
         steps.push({
           ...base,
@@ -127,7 +130,7 @@ function runSteps(plan: RunPlan, blockIndex: number): TimelineStep[] {
           label: `${repLabel} ${r}/${s.reps}`,
           round: r,
           totalRounds: s.reps,
-          run: { pct: s.pct, showDistance: s.kind === "intervals" },
+          run: { pct: s.pct, fixedPaceSecPerKm: s.fixedPaceSecPerKm, showDistance: s.kind === "intervals" },
         });
         if (r < s.reps && s.recoverSec) {
           steps.push({
@@ -148,7 +151,7 @@ function runSteps(plan: RunPlan, blockIndex: number): TimelineStep[] {
         kind: "work",
         durationSec: s.durationSec,
         label: s.label,
-        run: { pct: s.pct, showDistance: false },
+        run: { pct: s.pct, fixedPaceSecPerKm: s.fixedPaceSecPerKm, showDistance: false },
       });
     }
   });

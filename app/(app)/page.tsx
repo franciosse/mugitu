@@ -3,11 +3,13 @@ import { PageSkeleton } from "@/components/page-skeleton";
 import { ChevronRight, History, Play, Target } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
+import { RaceBanner } from "@/components/race-banner";
 import { RunPlanView } from "@/components/run-plan-view";
 import { SessionStatusBadge } from "@/components/session-status";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getSettings } from "@/lib/data/settings";
+import { getRaceGoals } from "@/lib/data/races";
 import { getOrCreateWeek } from "@/lib/data/weeks";
 import { addDays, getIsoWeek, shortDateLabel, todayInTimezone, weekdayLabel } from "@/lib/domain/dates";
 import { SESSION_TYPE_LABELS, SESSION_TYPE_SHORT } from "@/lib/domain/types";
@@ -24,6 +26,7 @@ async function TodayContent() {
   const today = todayInTimezone(new Date(), settings.timezone);
   const week = await getOrCreateWeek(user.id, getIsoWeek(today));
   const session = week.sessions.find((s) => s.date === today);
+  const race = week.raceGoalId ? ((await getRaceGoals(user.id)).find((r) => r.id === week.raceGoalId) ?? null) : null;
   const tomorrowDate = addDays(today, 1);
   const tomorrowWeek = week.sessions.some((s) => s.date === tomorrowDate)
     ? week
@@ -43,6 +46,8 @@ async function TodayContent() {
           </span>
         }
       />
+
+      <RaceBanner phase={week.phase} race={race} week={getIsoWeek(today)} />
 
       {session && Icon ? (
         <Card className="mb-6">

@@ -8,6 +8,7 @@ export default async function globalSetup() {
     await sql`delete from weeks where user_id = 'dev-user'`.catch(() => {});
     await sql`delete from user_goal_levels where user_id = 'dev-user'`.catch(() => {});
     await sql`delete from week_templates where user_id = 'dev-user'`.catch(() => {});
+    await sql`delete from race_goals where user_id = 'dev-user'`.catch(() => {});
   } finally {
     await sql.end();
   }
